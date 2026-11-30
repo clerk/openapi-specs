@@ -27,6 +27,8 @@ actions:
           type: string
         x:
           type: string
+        'y':
+          type: string
         crv:
           type: string
   - target: $["components"]["schemas"]["JWKS"]["properties"]["keys"]["items"]["oneOf"]
