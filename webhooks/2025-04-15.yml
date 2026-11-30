@@ -2160,7 +2160,11 @@ x-webhooks:
                 legal_accepted_at: 1716883200000
   user.deleted:
     post:
-      description: User deleted
+      description: |-
+        User deleted. `data` keeps the deleted-object fields (`object`, `id`, `deleted`, `external_id`)
+        and adds `data.user`, the user as it was right before deletion, in the same shape as `data.deleted_user`
+        in `user.merged`. The user no longer exists when this webhook is delivered, so fetching it from the
+        Backend API returns 404.
       operationId: user.deleted
       requestBody:
         content:
@@ -2170,7 +2174,7 @@ x-webhooks:
                 - $ref: '#/components/schemas/WebhookEventPayload'
                 - properties:
                     data:
-                      $ref: '#/components/schemas/DeletedObject'
+                      $ref: '#/components/schemas/UserDeletedEventPayload'
                   required:
                     - data
             example:
@@ -2187,6 +2191,61 @@ x-webhooks:
                 id: user_2g7np7Hrk0SN6kj5EDMLDaKNL0S
                 deleted: true
                 external_id: ex_123456789
+                user:
+                  object: user
+                  id: user_2g7np7Hrk0SN6kj5EDMLDaKNL0S
+                  external_id: ex_123456789
+                  primary_email_address_id: idn_2g7np7Hrk0SN6kj5EDMLDaKNL0S
+                  primary_phone_number_id: null
+                  primary_web3_wallet_id: null
+                  username: null
+                  first_name: John
+                  last_name: Doe
+                  profile_image_url: https://img.clerk.com/xxxxxx
+                  image_url: https://img.clerk.com/xxxxxx
+                  has_image: true
+                  public_metadata: {}
+                  private_metadata: null
+                  unsafe_metadata: {}
+                  email_addresses:
+                    - object: email_address
+                      id: idn_2g7np7Hrk0SN6kj5EDMLDaKNL0S
+                      email_address: john.doe@example.com
+                      reserved: false
+                      verification:
+                        object: verification_otp
+                        status: verified
+                        strategy: email_code
+                        attempts: 1
+                        expire_at: 1716883800000
+                      linked_to: []
+                      matches_sso_connection: false
+                      created_at: 1716883200000
+                      updated_at: 1716883200000
+                  phone_numbers: []
+                  web3_wallets: []
+                  passkeys: []
+                  password_enabled: true
+                  two_factor_enabled: false
+                  totp_enabled: false
+                  backup_code_enabled: false
+                  mfa_enabled_at: null
+                  mfa_disabled_at: null
+                  external_accounts: []
+                  saml_accounts: []
+                  enterprise_accounts: []
+                  last_sign_in_at: 1716883200000
+                  banned: false
+                  locked: false
+                  lockout_expires_in_seconds: null
+                  verification_attempts_remaining: null
+                  updated_at: 1716883200000
+                  created_at: 1716883200000
+                  delete_self_enabled: true
+                  create_organization_enabled: true
+                  create_organizations_limit: null
+                  last_active_at: 1716883200000
+                  legal_accepted_at: 1716883200000
   user.merged:
     post:
       description: |-
@@ -5177,6 +5236,39 @@ components:
         - payer
         - payment_source_id
         - items
+    object:
+      type: string
+    id:
+      type: string
+    slug:
+      type: string
+    deleted:
+      type: boolean
+    external_id:
+      type: string
+    UserDeletedEventPayload:
+      description: |-
+        The deleted user. `object`, `id`, `slug`, `deleted` and `external_id` are defined exactly as for
+        every other deleted object: `external_id` is left out when the user had none. `user` is the user as
+        it was right before deletion, as in `user.merged`. It is left out when the instance has opted out of it.
+      type: object
+      additionalProperties: false
+      properties:
+        object:
+          $ref: '#/components/schemas/object'
+        id:
+          $ref: '#/components/schemas/id'
+        slug:
+          $ref: '#/components/schemas/slug'
+        deleted:
+          $ref: '#/components/schemas/deleted'
+        external_id:
+          $ref: '#/components/schemas/external_id'
+        user:
+          $ref: '#/components/schemas/User'
+      required:
+        - object
+        - deleted
     Invitation:
       type: object
       additionalProperties: false
