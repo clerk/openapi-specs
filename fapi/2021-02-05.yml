@@ -5718,6 +5718,8 @@ paths:
           $ref: '#/components/responses/ClerkErrors'
         '422':
           $ref: '#/components/responses/ClerkErrors'
+        '429':
+          $ref: '#/components/responses/ClerkErrors'
   /v1/me/remove_password:
     post:
       summary: Delete Password
@@ -5753,6 +5755,8 @@ paths:
         '403':
           $ref: '#/components/responses/ClerkErrors'
         '422':
+          $ref: '#/components/responses/ClerkErrors'
+        '429':
           $ref: '#/components/responses/ClerkErrors'
   /v1/me/organization_memberships:
     get:
@@ -6022,6 +6026,8 @@ paths:
         '403':
           $ref: '#/components/responses/ClerkErrors'
         '404':
+          $ref: '#/components/responses/ClerkErrors'
+        '409':
           $ref: '#/components/responses/ClerkErrors'
         '422':
           $ref: '#/components/responses/ClerkErrors'
@@ -9154,6 +9160,10 @@ components:
         favicon_image_url:
           nullable: true
           type: string
+        logomark_image_url:
+          nullable: true
+          type: string
+          description: Square image shown next to the application logo.
         home_url:
           type: string
         sign_in_url:
