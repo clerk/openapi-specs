@@ -1317,15 +1317,20 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                reset_client_trust:
+                reset_device_trust:
                   type: boolean
                   default: false
                   description: |-
-                    When set to `true`, also clears Device Trust for the session's user and client, including when the session is already revoked.
-                    Trust belongs to the user and client rather than the session, so this applies to the whole device, including any other session the user has on that client. Other users on the same client are unaffected.
-                    For a session a native application received through hosted auth, this also clears the browser client the user signed in on.
-                    The next sign-in by this user on the client counts as a new device: it can require a Device Trust challenge and sends the new device email.
+                    When set to `true`, also forgets the user's device that the session was signed in on, including when the session is already revoked.
+                    Device Trust belongs to the user and device rather than the session, so this also covers any other session the user has on that device. Other users on the same device are unaffected.
+                    For a session that a native application received through hosted auth, this also forgets the browser the user signed in on.
+                    The user's next sign-in on a forgotten device counts as a new device. It can require a Device Trust challenge, and Clerk can send the new device email.
                     A value that is not a boolean returns a 422 and does not revoke the session.
+                reset_client_trust:
+                  type: boolean
+                  default: false
+                  deprecated: true
+                  description: Use `reset_device_trust` instead. The device is forgotten when either parameter is `true`.
       responses:
         '200':
           $ref: '#/components/responses/Session'
@@ -2748,12 +2753,17 @@ paths:
                   type: boolean
                   description: Set to `true` to sign out the user from all their active sessions once their password is updated. This parameter can only be used when providing a `password`.
                   nullable: true
-                reset_client_trust:
+                reset_device_trust:
                   type: boolean
                   description: |-
-                    When set to `true`, also clears Device Trust for the user on every client, whether or not the instance has Device Trust enabled.
-                    The next sign-in by this user on any client counts as a new device: it can require a Device Trust challenge and trigger the new device email.
-                    This parameter can only be used when providing a `password` and setting `sign_out_of_other_sessions` to `true`, otherwise a 422 is returned and the user is not updated.
+                    When set to `true`, also forgets all of the user's devices.
+                    The user's next sign-in on any device counts as a new device. It can require a Device Trust challenge, and Clerk can send the new device email.
+                    This parameter can only be used when providing a `password` or `password_digest` and setting `sign_out_of_other_sessions` to `true`. Otherwise, a 422 is returned and the user is not updated.
+                  nullable: true
+                reset_client_trust:
+                  type: boolean
+                  deprecated: true
+                  description: Use `reset_device_trust` instead. The devices are forgotten when either parameter is `true`.
                   nullable: true
                 totp_secret:
                   type: string
@@ -7392,6 +7402,8 @@ paths:
           $ref: '#/components/responses/ClerkErrors'
         '404':
           $ref: '#/components/responses/ResourceNotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
   /organizations/{organization_id}/domains/{domain_id}/verify_ownership:
     post:
       operationId: VerifyOrganizationDomainOwnership
@@ -7827,9 +7839,20 @@ paths:
             Returns OAuth applications with names that match the given query, via case-insensitive partial match.
             Also returns the OAuth application whose `client_id` is exactly the given query, which is useful for
             resolving a `client_id` to the OAuth application `id` required by the read, update and delete endpoints.
+            To look up a client by its Client ID Metadata Document URL, also set `client_id_metadata_document=true`.
           required: false
           schema:
             type: string
+        - name: client_id_metadata_document
+          in: query
+          description: |-
+            Set to `true` to list only the clients identified by a Client ID Metadata Document (CIMD), both
+            pre-registered and implicitly provisioned. When omitted or `false`, only regular OAuth applications are
+            returned.
+          required: false
+          schema:
+            type: boolean
+            default: false
       responses:
         '200':
           $ref: '#/components/responses/OAuthApplications'
@@ -7848,6 +7871,16 @@ paths:
         Creates a new OAuth application with the given name and callback URL for an instance.
         The callback URL must be a valid URL.
         All URL schemes are allowed such as `http://`, `https://`, `myapp://`, etc...
+
+        To pre-register a client identified by a Client ID Metadata Document (CIMD), set
+        `client_id_metadata_document_url` instead. This requires the new OAuth provider. Only `name` and `scopes` may
+        change it: the metadata document defines the redirect URIs, and Clerk makes the client public with the consent
+        screen and PKCE, without device authorization or token exchange. A request that asks for anything else, such as
+        redirect URIs or `consent_screen_enabled: false`, is rejected. When the instance
+        already has an implicitly provisioned client for the URL, that client becomes pre-registered and keeps its
+        stored metadata, and its existing scopes unless `scopes` is non-empty. For a new client, the metadata document is fetched before the response is returned. If the
+        fetch fails, the client is still registered and `client_id_metadata_document_details.metadata_status` is
+        `error`. CIMD clients are public and never have a client secret.
       tags:
         - OAuth Applications
       requestBody:
@@ -7860,7 +7893,17 @@ paths:
                   type: string
                   description: |-
                     The name of the new OAuth application.
+                    Required, unless `client_id_metadata_document_url` is set: the name then defaults to the metadata
+                    document's `client_name`, or to the URL's host.
                     Max length: 256
+                client_id_metadata_document_url:
+                  type: string
+                  description: |-
+                    The HTTPS URL of a Client ID Metadata Document (CIMD), at most 512 bytes, with a path and without
+                    credentials or a fragment. Pre-registers the client the document describes, using the URL as its
+                    `client_id`. Only `name` and `scopes` change the client. Other fields are rejected when they ask
+                    for something a CIMD client can't have, such as redirect URIs or `consent_screen_enabled: false`.
+                  example: https://mcp-client.example.com/oauth/client-metadata.json
                 redirect_uris:
                   type: array
                   items:
@@ -7909,8 +7952,6 @@ paths:
                   type: boolean
                   description: If true, this client is public and you can use the Proof Key of Code Exchange (PKCE) flow.
                   nullable: true
-              required:
-                - name
       responses:
         '200':
           $ref: '#/components/responses/OAuthApplicationWithSecret'
@@ -7948,7 +7989,13 @@ paths:
       x-speakeasy-group: oauthApplications
       x-speakeasy-name-override: update
       summary: Update an OAuth application
-      description: Updates an existing OAuth application
+      description: |-
+        Updates an existing OAuth application.
+
+        For a client identified by a Client ID Metadata Document (`client_id_metadata_document` is true), only
+        `name` and `scopes` can be updated. Its metadata document and Clerk define the other values, and a request
+        that would change one of them is rejected. An empty `scopes`
+        value resets the client to the instance's default scopes.
       tags:
         - OAuth Applications
       parameters:
@@ -8035,6 +8082,10 @@ paths:
       description: |-
         Deletes the given OAuth application.
         This is not reversible.
+
+        Deleting a client identified by a Client ID Metadata Document removes it from the instance's pre-registered
+        clients and revokes its tokens. Unless the instance only allows pre-registered clients, the client's next
+        OAuth flow provisions it again as an implicitly allowed client.
       tags:
         - OAuth Applications
       parameters:
@@ -8062,6 +8113,8 @@ paths:
         This endpoint uses the `multipart/form-data` request content type and accepts a file of image type.
         The file size cannot exceed 10MB.
         Only the following file content types are supported: `image/jpeg`, `image/png`, `image/gif`, `image/webp`.
+        Clients identified by a Client ID Metadata Document don't support custom logos. Their `client_image_url` is
+        the logo Clerk imports from the metadata document's `logo_uri`.
       tags:
         - OAuth Applications
       parameters:
@@ -8096,6 +8149,8 @@ paths:
           $ref: '#/components/responses/ResourceNotFound'
         '413':
           $ref: '#/components/responses/ClerkErrors'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
   /oauth_applications/{oauth_application_id}/rotate_secret:
     post:
       operationId: RotateOAuthApplicationSecret
@@ -8105,6 +8160,7 @@ paths:
       description: |-
         Rotates the OAuth application's client secret.
         When the client secret is rotated, make sure to update it in authorized OAuth clients.
+        Clients identified by a Client ID Metadata Document are public and have no client secret to rotate.
       tags:
         - OAuth Applications
       parameters:
@@ -8121,6 +8177,8 @@ paths:
           $ref: '#/components/responses/AuthorizationInvalid'
         '404':
           $ref: '#/components/responses/ResourceNotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
   /oauth_applications/{oauth_application_id}/revoke_token:
     post:
       operationId: RevokeOAuthApplicationToken
@@ -13221,6 +13279,23 @@ paths:
                           act:
                             iss: https://clerk.example.com
                             sub: client_3yiGkFJ6Y3rXSwuW24CaTk9I7El
+                      org_id:
+                        type: string
+                        description: The default organization of the grant. Omitted when the grant has none.
+                      granted_orgs:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                              minLength: 1
+                            name:
+                              type: string
+                          required:
+                            - id
+                            - name
+                        description: The organizations the user granted in one consent, default first. Present only when two or more were granted.
                       revoked:
                         type: boolean
                         example: false
@@ -17779,6 +17854,48 @@ components:
         - created_user_id
         - abandon_at
         - legal_accepted_at
+    OAuthApplicationClientIDMetadataDocumentDetails:
+      type: object
+      description: |
+        The admission and metadata state of a client identified by a Client ID Metadata Document. Null unless `client_id_metadata_document` is true.
+      properties:
+        pre_registered:
+          type: boolean
+          description: |
+            True when the client was pre-registered through the Dashboard or the Backend API. False when Clerk provisioned it on the client's first OAuth flow.
+        status:
+          type: string
+          enum:
+            - explicitly_allowed
+            - implicitly_allowed
+            - blocked
+          description: |
+            Whether the instance currently admits the client. Pre-registered clients are `explicitly_allowed`. Other clients are `blocked` when the instance blocks implicitly allowed clients, and `implicitly_allowed` otherwise.
+        metadata_status:
+          type: string
+          enum:
+            - ok
+            - error
+            - metadata_unavailable
+          description: |
+            The outcome of the last metadata document fetch, or `metadata_unavailable` when no fetched document backs the client.
+        metadata_fetched_at:
+          type: integer
+          format: int64
+          nullable: true
+          description: |
+            Unix timestamp in milliseconds of the last successful metadata document fetch.
+        metadata_error:
+          type: string
+          nullable: true
+          description: |
+            Why the last metadata document fetch failed, when `metadata_status` is `error`.
+      required:
+        - pre_registered
+        - status
+        - metadata_status
+        - metadata_fetched_at
+        - metadata_error
     OAuthApplication:
       type: object
       properties:
@@ -17800,8 +17917,18 @@ components:
         client_image_url:
           type: string
           nullable: true
+          description: |
+            The URL of the application's logo. For a client identified by a Client ID Metadata Document, this is the copy of the document's `logo_uri` that Clerk imports and hosts. Clerk starts the import when the client is registered or first starts an OAuth flow, and this is null until the import finishes.
         dynamically_registered:
           type: boolean
+        client_id_metadata_document:
+          type: boolean
+          description: |
+            True when `client_id` is the HTTPS URL of the client's Client ID Metadata Document (CIMD) rather than an identifier Clerk generated. The metadata document defines the client's redirect URIs. Clerk always makes these clients public, with PKCE and the consent screen required.
+        client_id_metadata_document_details:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/OAuthApplicationClientIDMetadataDocumentDetails'
         consent_screen_enabled:
           type: boolean
         pkce_required:
@@ -17856,6 +17983,8 @@ components:
         - instance_id
         - name
         - dynamically_registered
+        - client_id_metadata_document
+        - client_id_metadata_document_details
         - consent_screen_enabled
         - pkce_required
         - audience_uri
