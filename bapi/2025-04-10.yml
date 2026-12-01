@@ -5975,6 +5975,8 @@ paths:
           $ref: '#/components/responses/DeletedObject'
         '404':
           $ref: '#/components/responses/ResourceNotFound'
+        '409':
+          $ref: '#/components/responses/ClerkErrors'
   /organizations/{organization_id}/metadata:
     patch:
       operationId: MergeOrganizationMetadata
