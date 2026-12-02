@@ -5040,6 +5040,10 @@ paths:
                   type: boolean
                   nullable: true
                   description: Whether an OAuth grant ends once the Clerk Session the user approved it from has ended (sign-out, expiry, or revocation). Clerk then refuses the grant's refresh token with invalid_grant and revokes the grant, and refuses its access tokens at the userinfo, introspection, token exchange and access token verification endpoints. A JWT access token that a resource server verifies on its own stays valid until it expires. Grants issued before this was recorded, and grants not approved from a Session, are unaffected. Cannot be enabled for an application on the legacy OAuth 2.0 provider.
+                revoke_oauth_grants_on_password_change:
+                  type: boolean
+                  nullable: true
+                  description: Whether a password change that signs the user out of other sessions also revokes the user's OAuth grants (authorization codes, refresh tokens, and opaque access tokens). JWT access tokens cannot be revoked and stay valid until they expire. Requires the new OAuth IdP; applications on the legacy OAuth 2.0 provider are not affected.
                 client_id_metadata_documents_advertised:
                   type: boolean
                   nullable: true
@@ -8137,7 +8141,7 @@ paths:
                 scopes:
                   type: string
                   maxLength: 1024
-                  description: Replace the application's complete built-in and custom scope ceiling. Provide scope keys as a space-delimited string. Custom keys must exist in the instance OAuth scope catalog. Required built-in scopes, such as `offline_access`, must be included in the replacement set, otherwise the request is rejected. Omit this field to leave all scope assignments unchanged.
+                  description: Replace the application's complete built-in and custom scope ceiling. Provide scope keys as a space-delimited string. Custom keys must exist in the instance OAuth scope catalog. For applications on the new OAuth provider, Clerk adds required built-in scopes, such as `offline_access`, when they are missing. Omit this field to leave all scope assignments unchanged.
                   example: profile email offline_access public_metadata private_metadata
                   nullable: true
                 consent_screen_enabled:
@@ -18103,6 +18107,9 @@ components:
         revoke_oauth_grants_on_session_end:
           type: boolean
           description: Whether an OAuth grant ends once the Clerk Session the user approved it from has ended (sign-out, expiry, or revocation). Clerk then refuses the grant's refresh token with invalid_grant and revokes the grant, and refuses its access tokens at the userinfo, introspection, token exchange and access token verification endpoints. A JWT access token that a resource server verifies on its own stays valid until it expires. Grants issued before this was recorded, and grants not approved from a Session, are unaffected. Cannot be enabled for an application on the legacy OAuth 2.0 provider.
+        revoke_oauth_grants_on_password_change:
+          type: boolean
+          description: Whether a password change that signs the user out of other sessions also revokes the user's OAuth grants (authorization codes, refresh tokens, and opaque access tokens). JWT access tokens cannot be revoked and stay valid until they expire. Requires the new OAuth IdP; applications on the legacy OAuth 2.0 provider are not affected.
         client_id_metadata_documents_advertised:
           type: boolean
           description: Whether the instance advertises support for Client ID Metadata Documents in its OAuth authorization server metadata.
@@ -18121,6 +18128,7 @@ components:
         - aud_claim_refresh_backfill_enabled
         - pkce_required
         - revoke_oauth_grants_on_session_end
+        - revoke_oauth_grants_on_password_change
         - client_id_metadata_documents_advertised
         - client_id_metadata_documents_only_allow_pre_registered_clients
         - client_id_metadata_documents_block_implicitly_allowed_clients
