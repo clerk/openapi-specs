@@ -14916,7 +14916,7 @@ components:
           type: integer
           format: int64
           description: |
-            Unix timestamp of creation
+            Unix timestamp of last update.
         verification:
           type: object
           nullable: true
