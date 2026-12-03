@@ -7911,8 +7911,13 @@ components:
           type: string
         user_id:
           type: string
+          description: The Clerk user ID. Omitted for a user that a federated sign-in created, whose `sub` is the user's external ID.
         sub:
           type: string
+          description: |-
+            Subject of the user. The Clerk user ID, or, for a user that a federated
+            sign-in created, which signs in only through the instance's federated
+            sign-in provider, the user's external ID: the provider's subject.
         email:
           type: string
           nullable: true
@@ -7971,7 +7976,6 @@ components:
       required:
         - object
         - instance_id
-        - user_id
         - sub
     OAuth.TokenGrantedOrg:
       type: object
@@ -8027,7 +8031,11 @@ components:
           nullable: true
         sub:
           type: string
-          description: Subject of the token, as defined in JWT [RFC7519].
+          description: |-
+            Subject of the token, as defined in JWT [RFC7519]. The Clerk user ID,
+            or, for a user that a federated sign-in created, which signs in only
+            through the instance's federated sign-in provider, the user's external
+            ID: the provider's subject.
           nullable: true
         aud:
           type: array
