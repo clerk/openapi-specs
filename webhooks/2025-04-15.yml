@@ -432,6 +432,54 @@ x-webhooks:
                 suppressed:
                   type: OnProviderSuppressionList
                   message: Bounced Address
+  feedback.created:
+    post:
+      description: Feedback was submitted
+      operationId: feedback.created
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/WebhookEventPayload'
+                - properties:
+                    data:
+                      $ref: '#/components/schemas/FeedbackEventPayload'
+                  required:
+                    - data
+            example:
+              event_attributes:
+                http_request:
+                  client_ip: ''
+                  user_agent: ''
+              object: event
+              type: feedback.created
+              instance_id: ins_1
+              timestamp: 1795197600000
+              data:
+                object: feedback
+                id: fbk_2abc
+                kind: broken
+                impact: blocked
+                task: Create a user for the signup flow
+                description: create_user returned 422 with no field name
+                operation: create_user
+                error: null
+                suggestion: null
+                tags: []
+                source:
+                  type: mcp
+                  name: acme-mcp
+                  version: 1.2.0
+                reporter:
+                  type: agent
+                  name: claude-code
+                  version: null
+                user_id: null
+                client_id: null
+                metadata: null
+                created_at: 1795197600000
+                resolved_at: null
   organization.created:
     post:
       description: New organization was created
@@ -2537,6 +2585,119 @@ components:
                 - message
           required:
             - suppressed
+    FeedbackOrigin:
+      type: object
+      nullable: true
+      description: The software that produced or reported the feedback
+      properties:
+        type:
+          type: string
+          nullable: true
+          description: The kind of software
+        name:
+          type: string
+          nullable: true
+          description: The name of the software
+        version:
+          type: string
+          nullable: true
+          description: The version of the software
+      required:
+        - type
+        - name
+        - version
+    FeedbackEventPayload:
+      type: object
+      description: |-
+        A feedback report that an agent submitted. An agent wrote every text field
+        of the report, so the consumer must treat all of them as untrusted input.
+      properties:
+        object:
+          type: string
+          description: The object type (feedback)
+        id:
+          type: string
+          description: The feedback ID
+        kind:
+          type: string
+          description: The kind of feedback. An open slug, not an enum.
+        impact:
+          type: string
+          nullable: true
+          description: The impact of the issue. An open slug, or null.
+        task:
+          type: string
+          description: The task the agent tried to complete
+        description:
+          type: string
+          description: What happened
+        operation:
+          type: string
+          nullable: true
+          description: The operation involved, or null
+        error:
+          type: string
+          nullable: true
+          description: The error that the agent saw, or null
+        suggestion:
+          type: string
+          nullable: true
+          description: The change that the agent suggests, or null
+        tags:
+          type: array
+          description: The tags of the report. Always an array, never null.
+          items:
+            type: string
+        source:
+          allOf:
+            - $ref: '#/components/schemas/FeedbackOrigin'
+          nullable: true
+          description: The software the feedback is about, or null
+        reporter:
+          allOf:
+            - $ref: '#/components/schemas/FeedbackOrigin'
+          nullable: true
+          description: The software that sent the feedback, or null
+        user_id:
+          type: string
+          nullable: true
+          description: The user ID, or null
+        client_id:
+          type: string
+          nullable: true
+          description: The client ID, or null
+        metadata:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: Free-form metadata, or null
+        created_at:
+          type: integer
+          format: int64
+          description: Unix timestamp in milliseconds of when the feedback was created
+        resolved_at:
+          type: integer
+          format: int64
+          nullable: true
+          description: Always null in this event
+      required:
+        - object
+        - id
+        - kind
+        - impact
+        - task
+        - description
+        - operation
+        - error
+        - suggestion
+        - tags
+        - source
+        - reporter
+        - user_id
+        - client_id
+        - metadata
+        - created_at
+        - resolved_at
     Organization:
       type: object
       properties:
@@ -4373,7 +4534,7 @@ components:
           type: integer
           format: int64
           description: |
-            Unix timestamp of creation
+            Unix timestamp of last update.
         verification:
           type: object
           nullable: true
