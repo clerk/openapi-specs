@@ -2047,6 +2047,14 @@ paths:
             Results are eventually consistent. A user created, updated or deleted a short time ago may not
             yet be reflected in which users are returned or in their order. To read a user right after
             writing it, fetch it by ID.
+        - name: include_directory_data
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: |-
+            When `true`, each user includes `directories`, their Directory Sync links and the groups they
+            belong to in each directory.
         - $ref: '#/components/parameters/LimitParameter'
         - $ref: '#/components/parameters/OffsetParameter'
         - name: starting_after
@@ -2622,6 +2630,14 @@ paths:
           required: true
           schema:
             type: string
+        - name: include_directory_data
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: |-
+            When `true`, the user includes `directories`, their Directory Sync links and the groups they
+            belong to in each directory.
       responses:
         '200':
           $ref: '#/components/responses/User'
@@ -2631,6 +2647,8 @@ paths:
           $ref: '#/components/responses/AuthenticationInvalid'
         '404':
           $ref: '#/components/responses/ResourceNotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
     patch:
       operationId: UpdateUser
       x-speakeasy-group: users
@@ -16322,7 +16340,7 @@ components:
           type: integer
           format: int64
           description: |
-            Unix timestamp of creation
+            Unix timestamp of last update.
         verification:
           type: object
           nullable: true
