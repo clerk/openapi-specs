@@ -7781,6 +7781,9 @@ components:
         client_id_metadata_documents_block_implicitly_allowed_clients:
           type: boolean
           description: When true, recorded implicitly allowed CIMD clients are rejected on future client lookups.
+        federated_sign_in_provider:
+          type: string
+          description: Key of the custom OAuth provider that `/oauth/authorize` signs users in with when they have no session, without a Clerk sign-in page. Omitted when federated sign-in is off. Set it with this endpoint's update operation or the `federated_sign_in` key of the instance config.
       required:
         - object
         - dynamic_oauth_client_registration
@@ -7864,6 +7867,10 @@ components:
           type: boolean
           nullable: true
           description: When true, recorded implicitly allowed CIMD clients are rejected on future client lookups. Requires only pre-registered clients to be allowed.
+        federated_sign_in_provider:
+          type: string
+          nullable: true
+          description: Key of the custom OAuth provider (`oauth_custom_<slug>`) that `/oauth/authorize` signs users in with when they have no session, without a Clerk sign-in page. The provider must be enabled, allow sign-in, and use its own credentials. Requires the new OAuth provider. Null or an empty string turns federated sign-in off.
     PlatformNativeSettings:
       title: Native settings
       description: Native application settings for a Clerk application instance.
