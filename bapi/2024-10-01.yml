@@ -2055,6 +2055,14 @@ paths:
             Results are eventually consistent. A user created, updated or deleted a short time ago may not
             yet be reflected in which users are returned or in their order. To read a user right after
             writing it, fetch it by ID.
+        - name: include_directory_data
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: |-
+            When `true`, each user includes `directories`, their Directory Sync links and the groups they
+            belong to in each directory.
         - $ref: '#/components/parameters/LimitParameter'
         - $ref: '#/components/parameters/OffsetParameter'
         - name: starting_after
@@ -2370,6 +2378,10 @@ paths:
                   type: boolean
                   description: When set to `true`, the user will bypass Device Trust checks during sign-in.
                   nullable: true
+                app_review_account:
+                  type: boolean
+                  description: When set to `true`, the user can sign in with a password on an instance with the Native API on, even when password sign-in is off, and skips Device Trust checks. Use it for the account you give App Store and Google Play reviewers. Turning it on requires the Native API, a password, and an instance that does not require multi-factor authentication.
+                  nullable: true
                 banned:
                   type: boolean
                   description: |-
@@ -2630,6 +2642,14 @@ paths:
           required: true
           schema:
             type: string
+        - name: include_directory_data
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: |-
+            When `true`, the user includes `directories`, their Directory Sync links and the groups they
+            belong to in each directory.
       responses:
         '200':
           $ref: '#/components/responses/User'
@@ -2639,6 +2659,8 @@ paths:
           $ref: '#/components/responses/AuthenticationInvalid'
         '404':
           $ref: '#/components/responses/ResourceNotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
     patch:
       operationId: UpdateUser
       x-speakeasy-group: users
@@ -2835,6 +2857,10 @@ paths:
                 bypass_client_trust:
                   type: boolean
                   description: When set to `true`, the user will bypass Device Trust checks during sign-in.
+                  nullable: true
+                app_review_account:
+                  type: boolean
+                  description: When set to `true`, the user can sign in with a password on an instance with the Native API on, even when password sign-in is off, and skips Device Trust checks. Use it for the account you give App Store and Google Play reviewers. Turning it on requires the Native API, a password, and an instance that does not require multi-factor authentication.
                   nullable: true
       responses:
         '200':
@@ -4939,6 +4965,11 @@ paths:
                   type: boolean
                   nullable: true
                   description: Whether all new OAuth authorization-code requests must use PKCE with the S256 challenge method.
+                refresh_token_rotation_grace_period:
+                  type: integer
+                  minimum: 0
+                  maximum: 60
+                  description: Seconds after a refresh during which the refresh token it replaced can be redeemed once more, for a client that never received the response. Only the token replaced by the most recent refresh is accepted; older refresh tokens are still treated as reuse. 0 makes refresh tokens strictly single use. Omit this field to leave the setting unchanged.
                 revoke_oauth_grants_on_session_end:
                   type: boolean
                   nullable: true
@@ -14755,7 +14786,7 @@ components:
           type: integer
           format: int64
           description: |
-            Unix timestamp of creation
+            Unix timestamp of last update.
         verification:
           type: object
           nullable: true
@@ -15412,6 +15443,10 @@ components:
         bypass_client_trust:
           type: boolean
           description: When set to `true`, the user will bypass Device Trust checks during sign-in.
+          default: false
+        app_review_account:
+          type: boolean
+          description: When set to `true`, the user can sign in with a password on an instance with the Native API on, even when password sign-in is off, and skips Device Trust checks. It is the account you give App Store and Google Play reviewers.
           default: false
         directories:
           type: array
@@ -16332,6 +16367,9 @@ components:
         pkce_required:
           type: boolean
           description: Whether all new OAuth authorization-code requests must use PKCE with the S256 challenge method.
+        refresh_token_rotation_grace_period:
+          type: integer
+          description: Seconds after a refresh during which the refresh token it replaced can be redeemed once more, for a client that never received the response. Only the token replaced by the most recent refresh is accepted; older refresh tokens are still treated as reuse. 0 makes refresh tokens strictly single use.
         revoke_oauth_grants_on_session_end:
           type: boolean
           description: Whether an OAuth grant ends once the Clerk Session the user approved it from has ended (sign-out, expiry, or revocation). Clerk then refuses the grant's refresh token with invalid_grant and revokes the grant, and refuses its access tokens at the userinfo, introspection, token exchange and access token verification endpoints. A JWT access token that a resource server verifies on its own stays valid until it expires. Grants issued before this was recorded, and grants not approved from a Session, are unaffected. Cannot be enabled for an application on the legacy OAuth 2.0 provider.
@@ -16355,6 +16393,7 @@ components:
         - aud_claim_enabled
         - aud_claim_refresh_backfill_enabled
         - pkce_required
+        - refresh_token_rotation_grace_period
         - revoke_oauth_grants_on_session_end
         - revoke_oauth_grants_on_password_change
         - client_id_metadata_documents_advertised
