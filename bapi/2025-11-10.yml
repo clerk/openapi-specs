@@ -5090,6 +5090,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/InstanceOAuthApplicationSettings'
+        '403':
+          $ref: '#/components/responses/ClerkErrors'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
   /instance/change_domain:
