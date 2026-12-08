@@ -2108,7 +2108,8 @@ paths:
 
             A number counts up to that many. The response's `cursor` then carries one of two
             fields: `remaining_count_exact` when there are fewer users than the number given, and otherwise
-            `remaining_count_at_least`, set to that number. Larger numbers make the request slower.
+            `remaining_count_at_least`, a lower bound. May return a lower count than requested. Larger
+            numbers make the request slower.
 
             `exact` counts them all, with no ceiling, and the `cursor` carries `remaining_count_exact`. The
             count takes longer the more users match, and a request whose count does not finish in time is
@@ -7299,7 +7300,7 @@ components:
               description: The number of users from the start of this page onward, this page included. Present when `remaining_count` was `exact`, or was a number and there are fewer users than it.
             remaining_count_at_least:
               type: integer
-              description: A lower bound on the number of users from the start of this page onward, this page included. Present when `remaining_count` was a number and the count stopped at it.
+              description: A lower bound on the number of users from the start of this page onward, this page included. Present when `remaining_count` was a number and the count stopped at it or before it.
           required:
             - starting_after
             - ending_before
@@ -7781,6 +7782,9 @@ components:
         client_id_metadata_documents_block_implicitly_allowed_clients:
           type: boolean
           description: When true, recorded implicitly allowed CIMD clients are rejected on future client lookups.
+        federated_sign_in_provider:
+          type: string
+          description: Key of the custom OAuth provider that `/oauth/authorize` signs users in with when they have no session, without a Clerk sign-in page. Omitted when federated sign-in is off. Set it with this endpoint's update operation or the `federated_sign_in` key of the instance config.
       required:
         - object
         - dynamic_oauth_client_registration
@@ -7864,6 +7868,10 @@ components:
           type: boolean
           nullable: true
           description: When true, recorded implicitly allowed CIMD clients are rejected on future client lookups. Requires only pre-registered clients to be allowed.
+        federated_sign_in_provider:
+          type: string
+          nullable: true
+          description: Key of the custom OAuth provider (`oauth_custom_<slug>`) that `/oauth/authorize` signs users in with when they have no session, without a Clerk sign-in page. The provider must be enabled, allow sign-in, and use its own credentials. Requires the new OAuth provider. Null or an empty string turns federated sign-in off.
     PlatformNativeSettings:
       title: Native settings
       description: Native application settings for a Clerk application instance.
