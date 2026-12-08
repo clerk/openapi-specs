@@ -2111,7 +2111,8 @@ paths:
 
             A number counts up to that many. The response's `cursor` then carries one of two
             fields: `remaining_count_exact` when there are fewer users than the number given, and otherwise
-            `remaining_count_at_least`, set to that number. Larger numbers make the request slower.
+            `remaining_count_at_least`, a lower bound. May return a lower count than requested. Larger
+            numbers make the request slower.
 
             `exact` counts them all, with no ceiling, and the `cursor` carries `remaining_count_exact`. The
             count takes longer the more users match, and a request whose count does not finish in time is
@@ -5010,6 +5011,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/InstanceOAuthApplicationSettings'
+        '403':
+          $ref: '#/components/responses/ClerkErrors'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
   /instance/change_domain:
@@ -15690,7 +15693,7 @@ components:
               description: The number of users from the start of this page onward, this page included. Present when `remaining_count` was `exact`, or was a number and there are fewer users than it.
             remaining_count_at_least:
               type: integer
-              description: A lower bound on the number of users from the start of this page onward, this page included. Present when `remaining_count` was a number and the count stopped at it.
+              description: A lower bound on the number of users from the start of this page onward, this page included. Present when `remaining_count` was a number and the count stopped at it or before it.
           required:
             - starting_after
             - ending_before
