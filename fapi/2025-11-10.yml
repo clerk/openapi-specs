@@ -13774,6 +13774,31 @@ components:
               type: integer
               format: int64
               description: Unix timestamp in milliseconds when the config was last updated
+        directory:
+          type: object
+          description: Summary of the connection's directory. Present on an organization's connection list and on updates, when the connection has a directory
+          required:
+            - id
+            - name
+            - provider
+            - enabled
+            - paused
+          properties:
+            id:
+              type: string
+              description: Directory ID
+            name:
+              type: string
+              description: Directory display name
+            provider:
+              type: string
+              description: Directory provider (e.g. okta, google)
+            enabled:
+              type: boolean
+              description: Whether the directory is enabled
+            paused:
+              type: boolean
+              description: Whether syncing from the directory is paused
         created_at:
           type: integer
           format: int64
