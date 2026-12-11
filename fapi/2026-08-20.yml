@@ -540,6 +540,14 @@ paths:
                   type: string
                   nullable: true
                   description: OpenID Connect nonce. Must be at least 8 characters when present.
+                resource:
+                  type: string
+                  format: uri
+                  nullable: true
+                  description: |-
+                    Absolute URI that identifies the resource server for the requested access token, as defined by RFC 8707.
+                    The URI must not contain a fragment, and an HTTP(S) URI must have a host and no user information.
+                    Only one `resource` value is supported. The token request can omit it or repeat it, but can't change it.
       responses:
         '200':
           $ref: '#/components/responses/OAuth.DeviceAuthorization'
@@ -721,7 +729,7 @@ paths:
                   description: |-
                     Absolute URI that identifies the resource server for the access token, as defined by RFC 8707.
                     **Required when `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`**.
-                    For authorization code and refresh token grants, if omitted, the resource from the authorization grant is used.
+                    For authorization code, refresh token and device code grants, if omitted, the resource from the authorization grant is used.
                     If provided, it must exactly match that resource.
                     The URI must not contain a fragment. Only one `resource` value is supported.
                 organization_id:
@@ -10738,6 +10746,9 @@ components:
           description: URL to the OAuth application's logo image.
         client_id:
           type: string
+        resource:
+          type: string
+          description: The validated resource requested by the device, if resource indicators are enabled.
         scopes:
           type: array
           items:
@@ -14496,6 +14507,31 @@ components:
               type: integer
               format: int64
               description: Unix timestamp in milliseconds when the config was last updated
+        directory:
+          type: object
+          description: Summary of the connection's directory. Present on an organization's connection list and on updates, when the connection has a directory
+          required:
+            - id
+            - name
+            - provider
+            - enabled
+            - paused
+          properties:
+            id:
+              type: string
+              description: Directory ID
+            name:
+              type: string
+              description: Directory display name
+            provider:
+              type: string
+              description: Directory provider (e.g. okta, google)
+            enabled:
+              type: boolean
+              description: Whether the directory is enabled
+            paused:
+              type: boolean
+              description: Whether syncing from the directory is paused
         created_at:
           type: integer
           format: int64
@@ -17864,6 +17900,7 @@ components:
                   - invalid_grant
                   - invalid_scope
                   - insufficient_entropy
+                  - invalid_target
                 example: invalid_grant
               error_description:
                 type: string
