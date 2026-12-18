@@ -61,6 +61,8 @@ tags:
       url: https://clerk.com/docs/authentication/invitations
   - name: JWKS
     description: Retrieve the JSON Web Key Set which can be used to verify the token signatures of the instance.
+  - name: Signing Keys
+    description: Manage the signing keys used to sign and verify tokens for your instance.
   - name: JWT Templates
     description: |-
       JWT Templates allow you to generate custom authentication tokens
@@ -849,6 +851,12 @@ paths:
         verify the user controls it (for example, in a custom, backend-driven
         sign-in flow). The code is tracked on its own verification; confirm it
         with attempt_verification.
+
+        Because this endpoint is called from your backend rather than directly
+        from the end user's device, Clerk has less client context for automated
+        fraud and abuse prevention than when using the Frontend API. Apply your
+        own rate limiting or abuse controls before calling this endpoint, or use
+        the Frontend API when possible.
       tags:
         - Phone Numbers
       parameters:
@@ -2129,7 +2137,8 @@ paths:
 
             A number counts up to that many. The response's `cursor` then carries one of two
             fields: `remaining_count_exact` when there are fewer users than the number given, and otherwise
-            `remaining_count_at_least`, set to that number. Larger numbers make the request slower.
+            `remaining_count_at_least`, a lower bound. May return a lower count than requested. Larger
+            numbers make the request slower.
 
             `exact` counts them all, with no ceiling, and the `cursor` carries `remaining_count_exact`. The
             count takes longer the more users match, and a request whose count does not finish in time is
@@ -4993,6 +5002,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/InstanceOAuthApplicationSettings'
+        '403':
+          $ref: '#/components/responses/ClerkErrors'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
   /instance/change_domain:
@@ -5691,6 +5702,11 @@ paths:
         Results can be paginated using the optional `limit` and `offset` query parameters.
         The organizations are ordered by descending creation date.
         Most recent organizations will be returned first.
+
+        To walk more than a few pages, pass `pagination=cursor` and page with `starting_after` rather than `offset`.
+        A cursor page costs the same no matter how far into the list it sits, while a large `offset`
+        has to walk and discard every row before it. Cursor pagination requires the `created_at` ordering,
+        which is the default.
       tags:
         - Organizations
       parameters:
@@ -5746,15 +5762,69 @@ paths:
             For example, if you want organizations to be returned in descending order according to their `created_at` property, you can use `-created_at`.
             If you don't use `+` or `-`, then `+` is implied.
             Defaults to `-created_at`.
+            Only the `created_at` orderings can be combined with `pagination=cursor`; see that parameter.
           schema:
             type: string
             default: '-created_at'
           required: false
+        - name: metadata
+          in: query
+          required: false
+          schema:
+            type: array
+            maxItems: 10
+            items:
+              type: string
+          description: |-
+            Returns organizations matching every one of the given metadata filters. Repeat it once per filter; each
+            value is a JSON object with these fields:
+
+            - `scope` (required): `public` or `private`, the metadata to match against.
+            - `key` (required): a case-sensitive, dot-separated path into the metadata, e.g. `billing.tier`. Escape a
+              literal dot in a key as `\.` and a backslash as `\\`.
+            - `match` (required): `exists` matches organizations holding the key. `equals` matches a scalar value or
+              an array element, case-sensitively; `"250"` and `"true"` also match the JSON number and boolean.
+            - `value`: required for `equals`; not allowed for `exists`.
+            - `negate`: `true` inverts the filter. With `exists` it returns the organizations that do not hold the
+              key. With `equals` it returns the organizations that hold the key with a different value.
+
+            Other fields are rejected.
+
+            With `metadata`, the response has no `total_count`, `offset` plus `limit` cannot exceed 1000, and
+            `starting_after` requires `pagination=cursor`.
         - $ref: '#/components/parameters/LimitParameter'
         - $ref: '#/components/parameters/OffsetParameter'
+        - name: pagination
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - offset
+              - cursor
+          description: |-
+            `cursor` pages by cursor, with any filter, including `metadata`. The response then has no
+            `total_count`: `data` holds the organizations, and `cursor` is
+            `{"starting_after": <string or null>, "ending_before": null, "has_next_page": <boolean>}`.
+            Pass its `starting_after` back as `starting_after` for the next page, keeping every other parameter
+            identical, and stop when `has_next_page` is `false`. Only forward paging is supported.
+
+            **Requires ordering by `created_at`**: `order_by` omitted, or set to `created_at`, `+created_at` or
+            `-created_at`. Any other `order_by` value is rejected with a 422, as is a non-zero `offset`.
+
+            `offset` pages by offset, the default, and does not accept `starting_after`.
+        - name: starting_after
+          in: query
+          required: false
+          schema:
+            type: string
+          description: |-
+            With `pagination=cursor`, the `cursor.starting_after` of the previous response: the `id` of the last
+            organization on the previous page. Returns the organizations that follow it. An `id` that is not an
+            organization of this instance is rejected with a 422.
       responses:
         '200':
-          $ref: '#/components/responses/Organizations'
+          $ref: '#/components/responses/Organizations.ListOrCursorPage'
         '400':
           $ref: '#/components/responses/ClerkErrors'
         '403':
@@ -10554,6 +10624,126 @@ paths:
           $ref: '#/components/responses/ResourceNotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /signing_keys:
+    get:
+      operationId: ListSigningKeys
+      x-speakeasy-group: signingKeys
+      x-speakeasy-name-override: list
+      summary: List signing keys
+      description: |-
+        Returns a paginated list of the instance's active (`signing` and `verify_only`) signing keys, ordered newest first.
+        Revoked keys are excluded. Private key material is never returned.
+      tags:
+        - Signing Keys
+      parameters:
+        - $ref: '#/components/parameters/LimitParameter'
+        - $ref: '#/components/parameters/OffsetParameter'
+      responses:
+        '200':
+          $ref: '#/components/responses/SigningKeys'
+        '400':
+          $ref: '#/components/responses/ClerkErrors'
+        '401':
+          $ref: '#/components/responses/AuthenticationInvalid'
+        '403':
+          $ref: '#/components/responses/FeatureNotEnabled'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /signing_keys/{signing_key_id}/promote:
+    post:
+      operationId: PromoteSigningKey
+      x-speakeasy-group: signingKeys
+      x-speakeasy-name-override: promote
+      summary: Promote a signing key
+      description: |-
+        Promotes a `verify_only` signing key to `signing` so that it signs new tokens, demoting the previously active signing key to `verify_only`.
+        The demoted key continues to verify existing tokens until it is revoked.
+
+        Only promote a new key after all of your token verifiers and JWKS caches have fetched it; otherwise tokens signed by the promoted key may be rejected until caches refresh. The API does not enforce a wait because only you know when your verifiers have the new key.
+      tags:
+        - Signing Keys
+      parameters:
+        - name: signing_key_id
+          in: path
+          description: The ID of the signing key to promote.
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/SigningKey'
+        '401':
+          $ref: '#/components/responses/AuthenticationInvalid'
+        '403':
+          $ref: '#/components/responses/AuthorizationInvalid'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /signing_keys/{signing_key_id}/rollback:
+    post:
+      operationId: RollbackSigningKey
+      x-speakeasy-group: signingKeys
+      x-speakeasy-name-override: rollback
+      summary: Roll back to a signing key
+      description: Promotes a `verify_only` signing key back to `signing` as a rollback of a previous promotion, demoting the currently active signing key to `verify_only` without scheduling automatic revocation of the demoted key.
+      tags:
+        - Signing Keys
+      parameters:
+        - name: signing_key_id
+          in: path
+          description: The ID of the signing key to roll back to.
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/SigningKey'
+        '401':
+          $ref: '#/components/responses/AuthenticationInvalid'
+        '403':
+          $ref: '#/components/responses/AuthorizationInvalid'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /signing_keys/{signing_key_id}/revoke:
+    post:
+      operationId: RevokeSigningKey
+      x-speakeasy-group: signingKeys
+      x-speakeasy-name-override: revoke
+      summary: Revoke a signing key
+      description: |-
+        Revokes a `verify_only` signing key so that it is no longer trusted for token verification or published in JWKS.
+        The currently active `signing` key cannot be revoked; promote another key first.
+
+        Only revoke a demoted key after all tokens signed with it have expired and no verifiers still rely on it. The API does not enforce a wait because only you know when your verifiers no longer need the old key.
+      tags:
+        - Signing Keys
+      parameters:
+        - name: signing_key_id
+          in: path
+          description: The ID of the signing key to revoke.
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/SigningKey'
+        '401':
+          $ref: '#/components/responses/AuthenticationInvalid'
+        '403':
+          $ref: '#/components/responses/AuthorizationInvalid'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
   /admin_portal_link_tokens:
     post:
       operationId: createAdminPortalLinkToken
@@ -15256,7 +15446,7 @@ components:
               description: The number of users from the start of this page onward, this page included. Present when `remaining_count` was `exact`, or was a number and there are fewer users than it.
             remaining_count_at_least:
               type: integer
-              description: A lower bound on the number of users from the start of this page onward, this page included. Present when `remaining_count` was a number and the count stopped at it.
+              description: A lower bound on the number of users from the start of this page onward, this page included. Present when `remaining_count` was a number and the count stopped at it or before it.
           required:
             - starting_after
             - ending_before
@@ -16324,6 +16514,49 @@ components:
       required:
         - data
         - total_count
+    OrganizationsWithoutTotalCount:
+      type: object
+      additionalProperties: false
+      description: A page of organizations from `GET /v1/organizations` with `metadata`, served without a count.
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Organization'
+      required:
+        - data
+    OrganizationCursorPage:
+      type: object
+      additionalProperties: false
+      description: A page of organizations from `GET /v1/organizations` with `pagination=cursor`.
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Organization'
+        cursor:
+          type: object
+          additionalProperties: false
+          description: Cursor information for pagination.
+          properties:
+            starting_after:
+              type: string
+              nullable: true
+              description: Cursor to fetch the next page of results. Pass it back as `starting_after` on the next request. Null on the last page.
+            ending_before:
+              type: string
+              nullable: true
+              description: Always null; this list pages forward only.
+            has_next_page:
+              type: boolean
+              description: Whether more results can be fetched using the `starting_after` cursor.
+          required:
+            - starting_after
+            - ending_before
+            - has_next_page
+      required:
+        - data
+        - cursor
     ReassignmentMappings:
       type: object
       description: Mappings from source role keys to destination role keys for role reassignment
@@ -19316,6 +19549,82 @@ components:
               description: Additional event-specific data.
           required:
             - payload
+    SigningKey:
+      type: object
+      additionalProperties: false
+      description: An instance signing key used to sign or verify tokens. Private key material is never included.
+      properties:
+        object:
+          type: string
+          enum:
+            - signing_key
+          description: String representing the object's type. Objects of the same type share the same value.
+        id:
+          type: string
+          description: Unique identifier of the signing key.
+        kid:
+          type: string
+          description: Key ID (`kid`) published in the instance's JWKS and set in the header of JWTs signed with this key.
+        algorithm:
+          type: string
+          enum:
+            - RS256
+            - ES256
+            - EdDSA
+          description: Signing algorithm of the key.
+        public_key:
+          type: string
+          description: PEM-encoded public key.
+        status:
+          type: string
+          enum:
+            - signing
+            - verify_only
+            - revoked
+          description: |-
+            Current lifecycle status of the signing key:
+            - `signing`: actively signs new tokens and verifies existing tokens.
+            - `verify_only`: published in JWKS to verify existing tokens, but does not sign new tokens.
+            - `revoked`: no longer trusted for verification (returned on revoke responses; excluded from list responses).
+        signing_started_at:
+          type: integer
+          format: int64
+          nullable: true
+          description: Unix timestamp, in milliseconds, of when the key last started signing tokens, or `null` if it has never signed tokens.
+        signing_stopped_at:
+          type: integer
+          format: int64
+          nullable: true
+          description: Unix timestamp, in milliseconds, of when the key last stopped signing tokens, or `null` while it is signing or if it has never signed tokens.
+        created_at:
+          type: integer
+          format: int64
+          description: Unix timestamp, in milliseconds, of when the signing key was created.
+      required:
+        - object
+        - id
+        - kid
+        - algorithm
+        - public_key
+        - status
+        - signing_started_at
+        - signing_stopped_at
+        - created_at
+    SigningKeys:
+      type: object
+      additionalProperties: false
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SigningKey'
+        total_count:
+          type: integer
+          format: int64
+          description: Total number of active signing keys for the instance.
+      required:
+        - data
+        - total_count
   responses:
     WellKnown.JWKS:
       description: Get the JSON Web Key Set
@@ -19853,12 +20162,17 @@ components:
                 enum:
                   - true
                 description: Whether the machine scope was successfully deleted
-    Organizations:
-      description: A list of organizations
+    Organizations.ListOrCursorPage:
+      description: |-
+        A list of organizations. With `metadata` it has no `total_count`, and with `pagination=cursor` it is a
+        cursor page.
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Organizations'
+            oneOf:
+              - $ref: '#/components/schemas/Organizations'
+              - $ref: '#/components/schemas/OrganizationsWithoutTotalCount'
+              - $ref: '#/components/schemas/OrganizationCursorPage'
     Organization:
       description: An organization
       content:
@@ -20170,6 +20484,18 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/LogWithPayload'
+    SigningKeys:
+      description: A list of signing keys
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SigningKeys'
+    SigningKey:
+      description: A signing key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SigningKey'
   parameters:
     Paginated:
       name: paginated
