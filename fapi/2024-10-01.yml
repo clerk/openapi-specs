@@ -267,7 +267,10 @@ paths:
         - name: nonce
           in: query
           required: false
-          description: String value used to associate a client session with an ID Token and to mitigate replay attacks. Used in OpenID Connect flows.
+          description: |-
+            A random value that links the ID token to this OpenID Connect request to prevent replay.
+            Use a fresh nonce of at least 8 bytes. A nonce of 1 to 7 bytes causes the token exchange
+            to fail with `insufficient_entropy`.
           schema:
             type: string
         - name: resource
@@ -359,7 +362,10 @@ paths:
                 nonce:
                   type: string
                   nullable: true
-                  description: String value used to associate a client session with an ID Token and to mitigate replay attacks. Used in OpenID Connect flows.
+                  description: |-
+                    A random value that links the ID token to this OpenID Connect request to prevent replay.
+                    Use a fresh nonce of at least 8 bytes. A nonce of 1 to 7 bytes causes the token exchange
+                    to fail with `insufficient_entropy`.
                 resource:
                   type: string
                   format: uri
@@ -514,6 +520,14 @@ paths:
                   type: string
                   nullable: true
                   description: OpenID Connect nonce. Must be at least 8 characters when present.
+                resource:
+                  type: string
+                  format: uri
+                  nullable: true
+                  description: |-
+                    Absolute URI that identifies the resource server for the requested access token, as defined by RFC 8707.
+                    The URI must not contain a fragment, and an HTTP(S) URI must have a host and no user information.
+                    Only one `resource` value is supported. The token request can omit it or repeat it, but can't change it.
       responses:
         '200':
           $ref: '#/components/responses/OAuth.DeviceAuthorization'
@@ -547,6 +561,10 @@ paths:
           `/oauth/device_authorization`
         - **`urn:ietf:params:oauth:grant-type:token-exchange`**: Exchange an access token for a
           resource-scoped access token (RFC 8693). This grant is available only when enabled for the instance.
+        - **`urn:ietf:params:oauth:grant-type:jwt-bearer`**: Redeem an Identity Assertion JWT Authorization
+          Grant (ID-JAG) from a trusted identity provider for an access token at a registered resource, as
+          MCP enterprise-managed authorization does. This grant is available only when enabled for the
+          instance, and it never issues a refresh token.
 
         #### Authentication
 
@@ -610,11 +628,13 @@ paths:
                     - `refresh_token`: Refresh an access token
                     - `urn:ietf:params:oauth:grant-type:device_code`: Poll for tokens for a device authorization request
                     - `urn:ietf:params:oauth:grant-type:token-exchange`: Exchange an access token for a resource-scoped access token
+                    - `urn:ietf:params:oauth:grant-type:jwt-bearer`: Redeem an Identity Assertion JWT Authorization Grant (ID-JAG) for an access token
                   enum:
                     - authorization_code
                     - refresh_token
                     - urn:ietf:params:oauth:grant-type:device_code
                     - urn:ietf:params:oauth:grant-type:token-exchange
+                    - urn:ietf:params:oauth:grant-type:jwt-bearer
                 device_code:
                   type: string
                   nullable: true
@@ -660,6 +680,12 @@ paths:
                   description: |-
                     The refresh token issued to the client.
                     **Required when `grant_type=refresh_token`**.
+                assertion:
+                  type: string
+                  nullable: true
+                  description: |-
+                    The Identity Assertion JWT Authorization Grant (ID-JAG) the user's identity provider issued.
+                    **Required when `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`**.
                 subject_token:
                   type: string
                   nullable: true
@@ -695,7 +721,7 @@ paths:
                   description: |-
                     Absolute URI that identifies the resource server for the access token, as defined by RFC 8707.
                     **Required when `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`**.
-                    For authorization code and refresh token grants, if omitted, the resource from the authorization grant is used.
+                    For authorization code, refresh token and device code grants, if omitted, the resource from the authorization grant is used.
                     If provided, it must exactly match that resource.
                     The URI must not contain a fragment. Only one `resource` value is supported.
                 organization_id:
@@ -3924,12 +3950,26 @@ paths:
           description: The original host of the request.
           schema:
             type: string
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                restore_key:
+                  type: boolean
+                  description: Registers the passkey as an Android restore key. Android creates and uses restore keys without verifying the user, so Clerk accepts them without user verification, but only to sign in as the first factor.
+                  default: false
       responses:
         '200':
           $ref: '#/components/responses/Client.ClientWrappedPasskey'
         '401':
           $ref: '#/components/responses/ClerkErrors'
         '403':
+          $ref: '#/components/responses/ClerkErrors'
+        '404':
           $ref: '#/components/responses/ClerkErrors'
   /v1/me/passkeys/{passkey_id}:
     get:
@@ -7165,6 +7205,10 @@ components:
           type: string
         authorization_response_iss_parameter_supported:
           type: boolean
+        authorization_grant_profiles_supported:
+          type: array
+          items:
+            type: string
       required:
         - issuer
         - authorization_endpoint
@@ -7188,6 +7232,17 @@ components:
       type: object
       additionalProperties: false
       properties:
+        protected_resources:
+          type: array
+          description: Resource identifiers of the OAuth protected resources that can be used with this authorization server. See [RFC 9728 Section 4](https://www.rfc-editor.org/rfc/rfc9728#section-4).
+          items:
+            type: string
+            format: uri
+        token_endpoint_auth_signing_alg_values_supported:
+          type: array
+          description: Signing algorithms for private_key_jwt client authentication. The primary issuer advertises ES256 and PS384 when Poppy Direct Sign-In is enabled with audience claims and signed client assertions.
+          items:
+            type: string
         issuer:
           type: string
         authorization_endpoint:
@@ -7250,6 +7305,10 @@ components:
           type: boolean
         authorization_response_iss_parameter_supported:
           type: boolean
+        authorization_grant_profiles_supported:
+          type: array
+          items:
+            type: string
       required:
         - issuer
         - authorization_endpoint
@@ -7821,6 +7880,9 @@ components:
           description: URL to the OAuth application's logo image.
         client_id:
           type: string
+        resource:
+          type: string
+          description: The validated resource requested by the device, if resource indicators are enabled.
         scopes:
           type: array
           items:
@@ -12372,6 +12434,7 @@ components:
                   - invalid_grant
                   - invalid_scope
                   - insufficient_entropy
+                  - invalid_target
                 example: invalid_grant
               error_description:
                 type: string
@@ -12442,11 +12505,15 @@ components:
         - Malformed request
         - Expired authorization code
         - Invalid `redirect_uri` (doesn't match authorization request)
-        - Unsupported token type for revocation (e.g., JWT access tokens)
+        - The OpenID Connect authorization request included a nonempty `nonce` shorter than
+          8 bytes (`insufficient_entropy`). Start a new authorization request with a fresh
+          nonce. Reusing the same authorization code returns `invalid_grant`.
         - A granted scope is no longer allowed (for example after a custom scope is deleted)
         - The device authorization request has not been approved yet, has been polled too
           quickly, or has expired (RFC 8628 §3.5)
         - Invalid, repeated, or mismatched `resource` value (RFC 8707)
+        - An ID-JAG assertion that is malformed, untrusted, expired, already used, or issued
+          for another client or authorization server
       content:
         application/json:
           schema:
@@ -12461,11 +12528,10 @@ components:
                   - invalid_target
                   - unsupported_grant_type
                   - unauthorized_client
-                  - unsupported_token_type
+                  - insufficient_entropy
                   - authorization_pending
                   - slow_down
                   - expired_token
-                  - invalid_target
                 example: invalid_request
               error_description:
                 type: string
@@ -12473,7 +12539,8 @@ components:
     OAuth.TokenError403:
       description: |-
         Forbidden. The response may contain `access_denied` when a device authorization
-        request was denied.
+        request was denied, or when a valid ID-JAG's subject does not match a user who may
+        access the resource.
       content:
         application/json:
           schema:
